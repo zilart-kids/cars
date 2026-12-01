@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Квест: Собери автопарк!</title>
+  <!-- Подключение Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Подключение округлого детского шрифта Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(180deg, #7DD3FC 0%, #BAE6FD 55%, #86EFAC 55%, #4ADE80 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Облака на фоне */
+    .cloud {
+      position: fixed;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .cloud::before, .cloud::after {
+      content: '';
+      position: absolute;
+      background: inherit;
+      border-radius: 50%;
+    }
+    .cloud-1 {
+      width: 140px; height: 48px; top: 6%; left: 8%;
+      animation: floatCloud 28s linear infinite;
+    }
+    .cloud-1::before { width: 64px; height: 64px; top: -32px; left: 20px; }
+    .cloud-1::after { width: 48px; height: 48px; top: -20px; right: 22px; }
+
+    .cloud-2 {
+      width: 180px; height: 56px; top: 14%; right: 10%;
+      animation: floatCloud 36s linear infinite reverse;
+    }
+    .cloud-2::before { width: 80px; height: 80px; top: -40px; left: 28px; }
+    .cloud-2::after { width: 58px; height: 58px; top: -24px; right: 26px; }
+
+    @keyframes floatCloud {
+      0% { transform: translateX(-20px); }
+      50% { transform: translateX(30px); }
+      100% { transform: translateX(-20px); }
+    }
+
+    /* Эффект чёрного силуэта для закрытых машинок */
+    .vehicle-silhouette {
+      filter: brightness(0) opacity(0.82);
+      transform: scale(0.95);
+      transition: filter 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Кастомный загруженный силуэт (отображается как есть, без затемнения) */
+    .vehicle-custom-silhouette {
+      filter: none;
+      transform: scale(0.95);
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Цветная открытая машинка */
+    .vehicle-unlocked {
+      filter: brightness(1) opacity(1);
+      transform: scale(1);
+      transition: filter 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Анимация прыжка при открытии новой машинки */
+    @keyframes popReveal {
+      0% { transform: scale(0.8); filter: brightness(0); }
+      50% { transform: scale(1.15) rotate(-3deg); filter: brightness(1.15); }
+      75% { transform: scale(0.97) rotate(2deg); filter: brightness(1); }
+      100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+    }
+    .animate-reveal {
+      animation: popReveal 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Игровые 3D-кнопки */
+    .btn-game {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-game:active {
+      transform: translateY(4px);
+    }
+
+    /* Плавное появление модальных окон */
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.9) translateY(16px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-animate {
+      animation: modalIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Пульсация знака вопроса на закрытых карточках */
+    @keyframes pulseBadge {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+    .badge-pulse {
+      animation: pulseBadge 2s infinite ease-in-out;
+    }
+
+    /* Холст для конфетти поверх всего */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body class="relative flex flex-col justify-between">
+
+  <!-- Декоративные облака -->
+  <div class="cloud cloud-1"></div>
+  <div class="cloud cloud-2"></div>
+
+  <!-- Канвас для праздничного конфетти -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ГЛАВНЫЙ КОНТЕЙНЕР -->
+  <div class="relative z-10 w-full max-w-5xl mx-auto px-4 py-6 sm:py-8 flex-grow flex flex-col">
+    
+    <!-- Шапка с заголовком и шкалой прогресса -->
+    <header class="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border-4 border-amber-300 p-4 sm:p-6 mb-6 sm:mb-8 text-center">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-amber-400 flex items-center justify-center shadow-md text-2xl sm:text-3xl">
+            🚦
+          </div>
+          <div class="text-left">
+            <h1 class="text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
+              Собери автопарк!
+            </h1>
+            <p class="text-sm sm:text-base font-bold text-slate-500">
+              Нажимай на тени машин, выполняй задания и открывай их!
+            </p>
+          </div>
+        </div>
+
+        <!-- Счётчик прогресса со звёздочками -->
+        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl px-4 py-2.5 flex flex-col items-center sm:items-end min-w-[200px]">
+          <div class="text-sm sm:text-base font-extrabold text-sky-900 mb-1" id="progress-text">
+            Открыто машинок: 0 из 6
+          </div>
+          <div class="flex items-center gap-1.5" id="stars-container">
+            <!-- Звёздочки генерируются через JS -->
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- СЕТКА ИЗ 6 МАШИНОК -->
+    <main class="flex-grow flex items-center justify-center">
+      <div id="vehicles-grid" class="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 w-full">
+        <!-- Карточки машинок рендерятся через JS -->
+      </div>
+    </main>
+
+    <!-- ПОДВАЛ ДЛЯ РОДИТЕЛЕЙ -->
+    <footer class="mt-8 pt-4 flex flex-wrap items-center justify-center sm:justify-between gap-3 text-slate-800">
+      <button id="open-parent-modal-btn" class="bg-white/85 hover:bg-white text-slate-700 font-bold text-sm px-4 py-2.5 rounded-2xl shadow-sm border-2 border-white/60 transition flex items-center gap-2">
+        <span>⚙️</span>
+        <span>Для родителей (настроить задания)</span>
+      </button>
+
+      <button id="reset-progress-btn" class="bg-white/85 hover:bg-rose-50 text-rose-700 font-bold text-sm px-4 py-2.5 rounded-2xl shadow-sm border-2 border-white/60 transition flex items-center gap-2">
+        <span>🔄</span>
+        <span>Начать заново</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ЗАДАНИЯ -->
+  <div id="task-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+    <div class="modal-animate bg-white w-full max-w-xl rounded-[2rem] border-4 border-amber-400 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      
+      <!-- Верхняя цветная плашка -->
+      <div id="task-modal-header" class="bg-gradient-to-r from-amber-400 to-orange-400 px-6 py-4 flex items-center justify-between text-white">
+        <span id="task-badge" class="bg-white/25 backdrop-blur-sm px-3.5 py-1 rounded-full text-sm sm:text-base font-extrabold tracking-wide">
+          Задание №1
+        </span>
+        <button id="close-task-x" aria-label="Закрыть" class="w-10 h-10 rounded-full bg-white/25 hover:bg-white/40 flex items-center justify-center text-xl font-black transition">
+          ✕
+        </button>
+      </div>
+
+      <!-- Контент задания -->
+      <div class="p-6 sm:p-8 overflow-y-auto flex flex-col items-center text-center">
+        <!-- Иллюстрация к заданию -->
+        <div id="task-illustration" class="w-40 h-36 sm:w-48 sm:h-40 mb-5 rounded-3xl bg-sky-50 border-2 border-sky-100 flex items-center justify-center p-4 shadow-inner">
+          <!-- SVG иллюстрация вставляется динамически -->
+        </div>
+
+        <!-- Название задания -->
+        <h2 id="task-title" class="text-2xl sm:text-3xl font-black text-slate-800 mb-3 leading-tight">
+          Название задания
+        </h2>
+
+        <!-- Текст задания -->
+        <div class="bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-4 sm:p-5 mb-6 w-full">
+          <p id="task-description" class="text-lg sm:text-xl font-bold text-slate-700 leading-relaxed">
+            Описание задания для ребёнка...
+          </p>
+        </div>
+
+        <!-- Кнопки действий -->
+        <div class="flex flex-col sm:flex-row gap-3 w-full">
+          <button id="task-back-btn" class="btn-game order-2 sm:order-1 sm:w-1/3 py-4 px-5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-lg shadow-[0_4px_0_#94a3b8]">
+            ← Назад
+          </button>
+          <button id="task-done-btn" class="btn-game order-1 sm:order-2 sm:w-2/3 py-4 px-6 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-500 hover:from-emerald-500 hover:to-emerald-600 text-white font-black text-xl sm:text-2xl shadow-[0_5px_0_#059669] flex items-center justify-center gap-2">
+            <span>Готово!</span>
+            <span>🎉</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ПОБЕДЫ (ВСЕ 6 МАШИНОК ОТКРЫТЫ) -->
+  <div id="victory-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+    <div class="modal-animate bg-white w-full max-w-lg rounded-[2rem] border-4 border-amber-400 shadow-2xl p-6 sm:p-8 text-center relative overflow-hidden">
+      <div class="text-6xl sm:text-7xl mb-3 animate-bounce">🏆</div>
+      <h2 class="text-3xl sm:text-4xl font-black text-amber-500 mb-2">
+        Ура! Победа!
+      </h2>
+      <p class="text-xl sm:text-2xl font-extrabold text-slate-800 mb-3">
+        Все 6 машинок собраны!
+      </p>
+      <p class="text-base sm:text-lg font-bold text-slate-600 mb-6">
+        Ты справился со всеми заданиями и собрал весь автопарк. Настоящий чемпион!
+      </p>
+
+      <!-- Мини-парад открытых машинок -->
+      <div id="victory-parade" class="grid grid-cols-3 gap-2 bg-sky-50 p-3 rounded-2xl border-2 border-sky-100 mb-6">
+        <!-- Миниатюры машинок -->
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button id="victory-close-btn" class="btn-game flex-1 py-3.5 px-5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-lg shadow-[0_4px_0_#0284c7]">
+          Посмотреть гараж
+        </button>
+        <button id="victory-restart-btn" class="btn-game flex-1 py-3.5 px-5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-extrabold text-lg shadow-[0_4px_0_#d97706]">
+          Сыграть ещё раз 🔄
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ СБРОСА -->
+  <div id="confirm-reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+    <div class="modal-animate bg-white w-full max-w-md rounded-3xl border-4 border-rose-300 shadow-2xl p-6 text-center">
+      <div class="text-5xl mb-3">🔄</div>
+      <h3 class="text-2xl font-black text-slate-800 mb-2">Начать квест заново?</h3>
+      <p class="text-base font-bold text-slate-600 mb-6">
+        Все открытые машинки снова спрячутся в тени, и игру можно будет пройти с самого начала.
+      </p>
+      <div class="flex gap-3">
+        <button id="cancel-reset-btn" class="btn-game flex-1 py-3 px-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-base shadow-[0_4px_0_#94a3b8]">
+          Отмена
+        </button>
+        <button id="confirm-reset-btn" class="btn-game flex-1 py-3 px-4 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-base shadow-[0_4px_0_#be123c]">
+          Да, начать заново
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО НАСТРОЕК ДЛЯ РОДИТЕЛЕЙ -->
+  <div id="parent-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+    <div class="modal-animate bg-white w-full max-w-3xl rounded-3xl border-4 border-slate-300 shadow-2xl flex flex-col max-h-[92vh]">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-xl sm:text-2xl font-black text-slate-800">Настройка квеста и картинок</h3>
+          <p class="text-xs sm:text-sm font-bold text-slate-500">Загрузите свои картинки машинок, силуэтов и подсказок (лучше PNG без фона)</p>
+        </div>
+        <button id="close-parent-x" class="w-10 h-10 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center font-black text-slate-600">
+          ✕
+        </button>
+      </div>
+
+      <!-- Уведомление об ошибке/сохранении внутри модалки -->
+      <div id="parent-toast" class="hidden mx-6 mt-4 px-4 py-2.5 rounded-2xl text-sm font-extrabold"></div>
+
+      <div id="parent-tasks-list" class="p-6 overflow-y-auto space-y-6">
+        <!-- Поля редактирования 6 заданий генерируются через JS -->
+      </div>
+
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 rounded-b-3xl flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <button id="restore-defaults-btn" class="py-2.5 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs sm:text-sm transition">
+            Сбросить всё до стандартного
+          </button>
+          <button id="parent-reset-progress-btn" class="py-2.5 px-4 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-xs sm:text-sm transition">
+            Сбросить прогресс
+          </button>
+        </div>
+        <div class="flex gap-2 ml-auto">
+          <button id="cancel-parent-btn" class="py-2.5 px-4 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-sm transition">
+            Отмена
+          </button>
+          <button id="save-parent-btn" class="py-2.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-md transition">
+            Сохранить изменения
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Звуковой движок на базе Web Audio API (без внешних файлов)
+     */
+    const SoundFX = (() => {
+      let ctx = null;
+
+      function getContext() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume();
+        }
+        return ctx;
+      }
+
+      function playTone(freq, type, startTime, duration, volume = 0.18) {
+        const audioCtx = getContext();
+        if (!audioCtx) return;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0.001, startTime);
+        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.02);
+      }
+
+      return {
+        // Короткий приятный клик при нажатии на карточку
+        click() {
+          const audioCtx = getContext();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          playTone(523.25, 'sine', now, 0.12, 0.15); // C5
+          playTone(659.25, 'sine', now + 0.06, 0.15, 0.15); // E5
+        },
+        // Радостный перезвон при открытии машинки
+        unlock() {
+          const audioCtx = getContext();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+          notes.forEach((freq, idx) => {
+            playTone(freq, 'triangle', now + idx * 0.09, 0.35, 0.2);
+          });
+        },
+        // Победные фанфары при сборе всех 6 машинок
+        victory() {
+          const audioCtx = getContext();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const melody = [
+            { f: 523.25, t: 0.0, d: 0.16 },
+            { f: 659.25, t: 0.15, d: 0.16 },
+            { f: 783.99, t: 0.30, d: 0.16 },
+            { f: 1046.50, t: 0.48, d: 0.45 },
+            { f: 783.99, t: 0.95, d: 0.18 },
+            { f: 1046.50, t: 1.15, d: 0.65 }
+          ];
+          melody.forEach(n => {
+            playTone(n.f, 'triangle', now + n.t, n.d, 0.22);
+          });
+        }
+      };
+    })();
+
+    /**
+     * Генератор ярких авторских SVG-иллюстраций для 6 машинок и иконок заданий
+     */
+    const VehicleSVGs = {
+      fire: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Мигалка -->
+          <rect x="135" y="18" width="22" height="14" rx="6" fill="#38BDF8" stroke="#0F172A" stroke-width="3"/>
+          <path d="M146 8 V14 M130 14 L134 18 M162 14 L158 18" stroke="#FACC15" stroke-width="3" stroke-linecap="round"/>
+          <!-- Кузов пожарной машины -->
+          <path d="M22 45 H140 L175 68 H212 C218 68 222 72 222 78 V112 H22 V45 Z" fill="#EF4444" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Белая полоса -->
+          <rect x="24" y="84" width="196" height="12" fill="#FFFFFF"/>
+          <!-- Кабина окно -->
+          <path d="M142 52 H166 L186 68 H142 V52 Z" fill="#BAE6FD" stroke="#0F172A" stroke-width="3.5" stroke-linejoin="round"/>
+          <!-- Лестница на крыше -->
+          <rect x="28" y="32" width="102" height="10" rx="4" fill="#FBBF24" stroke="#0F172A" stroke-width="3"/>
+          <line x1="45" y1="32" x2="45" y2="42" stroke="#0F172A" stroke-width="3"/>
+          <line x1="65" y1="32" x2="65" y2="42" stroke="#0F172A" stroke-width="3"/>
+          <line x1="85" y1="32" x2="85" y2="42" stroke="#0F172A" stroke-width="3"/>
+          <line x1="105" y1="32" x2="105" y2="42" stroke="#0F172A" stroke-width="3"/>
+          <!-- Шланг/отсек -->
+          <rect x="38" y="56" width="44" height="22" rx="4" fill="#DC2626" stroke="#0F172A" stroke-width="3"/>
+          <rect x="92" y="56" width="36" height="22" rx="4" fill="#DC2626" stroke="#0F172A" stroke-width="3"/>
+          <!-- Фара -->
+          <circle cx="216" cy="96" r="6" fill="#FEF08A" stroke="#0F172A" stroke-width="2.5"/>
+          <!-- Колёса -->
+          <circle cx="66" cy="116" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="66" cy="116" r="10" fill="#CBD5E1" stroke="#0F172A" stroke-width="3"/>
+          <circle cx="176" cy="116" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="176" cy="116" r="10" fill="#CBD5E1" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `,
+      police: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Мигалка красно-синяя -->
+          <rect x="104" y="24" width="16" height="12" rx="4" fill="#EF4444" stroke="#0F172A" stroke-width="3"/>
+          <rect x="120" y="24" width="16" height="12" rx="4" fill="#3B82F6" stroke="#0F172A" stroke-width="3"/>
+          <!-- Кузов седана -->
+          <path d="M24 74 L52 40 H154 L184 72 L216 78 C221 79 224 84 224 90 V112 H18 V86 C18 79 20 75 24 74 Z" fill="#1E293B" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Белая дверь -->
+          <rect x="64" y="72" width="106" height="36" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+          <!-- Окна -->
+          <path d="M60 46 H102 V68 H44 L60 46 Z" fill="#BAE6FD" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M110 46 H148 L168 68 H110 V46 Z" fill="#BAE6FD" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+          <!-- Звезда шерифа на двери -->
+          <polygon points="117,78 120,85 128,85 122,90 124,97 117,93 110,97 112,90 106,85 114,85" fill="#FACC15" stroke="#0F172A" stroke-width="2"/>
+          <!-- Фара -->
+          <circle cx="218" cy="94" r="6" fill="#FEF08A" stroke="#0F172A" stroke-width="2.5"/>
+          <!-- Колёса -->
+          <circle cx="64" cy="114" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="64" cy="114" r="10" fill="#E2E8F0" stroke="#0F172A" stroke-width="3"/>
+          <circle cx="176" cy="114" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="176" cy="114" r="10" fill="#E2E8F0" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `,
+      ambulance: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Синяя мигалка -->
+          <rect x="144" y="20" width="22" height="14" rx="6" fill="#3B82F6" stroke="#0F172A" stroke-width="3"/>
+          <!-- Кузов фургона -->
+          <path d="M24 36 H156 L192 66 H214 C220 66 224 70 224 76 V112 H24 V36 Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Красная полоса по низу -->
+          <rect x="26" y="92" width="196" height="12" fill="#EF4444"/>
+          <!-- Окно кабины -->
+          <path d="M154 44 H168 L188 66 H154 V44 Z" fill="#BAE6FD" stroke="#0F172A" stroke-width="3.5" stroke-linejoin="round"/>
+          <!-- Красный медицинский крест -->
+          <rect x="78" y="48" width="16" height="38" rx="3" fill="#EF4444"/>
+          <rect x="67" y="59" width="38" height="16" rx="3" fill="#EF4444"/>
+          <!-- Фара -->
+          <circle cx="218" cy="96" r="6" fill="#FEF08A" stroke="#0F172A" stroke-width="2.5"/>
+          <!-- Колёса -->
+          <circle cx="68" cy="116" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="68" cy="116" r="10" fill="#CBD5E1" stroke="#0F172A" stroke-width="3"/>
+          <circle cx="178" cy="116" r="22" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="178" cy="116" r="10" fill="#CBD5E1" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `,
+      racecar: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Спойлер -->
+          <path d="M22 52 H44 L50 76 H32 L22 52 Z" fill="#FACC15" stroke="#0F172A" stroke-width="3.5" stroke-linejoin="round"/>
+          <!-- Обтекаемый корпус болида -->
+          <path d="M32 76 H96 L124 62 H152 L218 86 C224 88 226 94 226 100 V108 H24 V86 C24 80 28 76 32 76 Z" fill="#8B5CF6" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Гоночная жёлтая молния / полоса -->
+          <path d="M52 92 H198 L186 102 H46 Z" fill="#FACC15"/>
+          <!-- Шлем гонщика -->
+          <circle cx="122" cy="60" r="14" fill="#F97316" stroke="#0F172A" stroke-width="3.5"/>
+          <path d="M122 54 H135 C135 61 130 64 122 64 Z" fill="#38BDF8" stroke="#0F172A" stroke-width="2.5"/>
+          <!-- Номер 1 -->
+          <circle cx="84" cy="88" r="11" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5"/>
+          <text x="84" y="93" text-anchor="middle" font-size="14" font-weight="900" fill="#0F172A">1</text>
+          <!-- Большие спортивные колёса -->
+          <circle cx="62" cy="112" r="24" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="62" cy="112" r="11" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+          <circle cx="182" cy="112" r="24" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="182" cy="112" r="11" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `,
+      excavator: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Стрела экскаватора -->
+          <path d="M116 66 L166 24 L204 58 L190 68 L164 44 L128 78 Z" fill="#F59E0B" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Ковш -->
+          <path d="M194 64 L222 68 L216 102 C202 104 190 96 188 84 L194 64 Z" fill="#64748B" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Кабина экскаватора -->
+          <rect x="42" y="38" width="78" height="62" rx="10" fill="#FACC15" stroke="#0F172A" stroke-width="4"/>
+          <!-- Окно кабины -->
+          <rect x="74" y="46" width="38" height="32" rx="5" fill="#BAE6FD" stroke="#0F172A" stroke-width="3"/>
+          <!-- Поворотная платформа -->
+          <rect x="34" y="94" width="96" height="14" rx="5" fill="#D97706" stroke="#0F172A" stroke-width="3.5"/>
+          <!-- Гусеницы -->
+          <rect x="26" y="106" width="114" height="28" rx="14" fill="#334155" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="44" cy="120" r="8" fill="#94A3B8" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="83" cy="120" r="8" fill="#94A3B8" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="122" cy="120" r="8" fill="#94A3B8" stroke="#0F172A" stroke-width="2.5"/>
+        </svg>
+      `,
+      dumptruck: `
+        <svg viewBox="0 0 240 150" class="w-full h-full drop-shadow-md">
+          <!-- Кузов самосвала -->
+          <path d="M22 44 H136 L142 94 H32 L22 44 Z" fill="#F97316" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Козырёк над кабиной -->
+          <path d="M126 44 H168 V54 H136 Z" fill="#F97316" stroke="#0F172A" stroke-width="3.5" stroke-linejoin="round"/>
+          <!-- Рёбра жёсткости на кузове -->
+          <line x1="56" y1="48" x2="62" y2="90" stroke="#C2410C" stroke-width="4" stroke-linecap="round"/>
+          <line x1="94" y1="48" x2="98" y2="90" stroke="#C2410C" stroke-width="4" stroke-linecap="round"/>
+          <!-- Кабина водителя -->
+          <path d="M144 54 H188 L214 82 V110 H144 V54 Z" fill="#3B82F6" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"/>
+          <!-- Окно кабины -->
+          <path d="M154 62 H182 L200 82 H154 V62 Z" fill="#BAE6FD" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+          <!-- Рама -->
+          <rect x="28" y="94" width="186" height="16" rx="5" fill="#475569" stroke="#0F172A" stroke-width="3.5"/>
+          <!-- Мощные колёса -->
+          <circle cx="66" cy="116" r="23" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="66" cy="116" r="10" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+          <circle cx="176" cy="116" r="23" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+          <circle cx="176" cy="116" r="10" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `
+    };
+
+    /**
+     * Иллюстрации для экрана заданий (тематические подсказки/действия)
+     */
+    const TaskIllustrations = {
+      fire: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#FEE2E2"/>
+          <path d="M60 22 C74 42 86 52 86 70 C86 86 74 96 60 96 C46 96 34 86 34 70 C34 56 44 46 50 38 C50 48 56 52 60 44 C64 36 58 28 60 22 Z" fill="#EF4444" stroke="#0F172A" stroke-width="3"/>
+          <path d="M60 54 C67 64 72 69 72 78 C72 86 67 91 60 91 C53 91 48 86 48 78 C48 70 54 62 60 54 Z" fill="#FACC15"/>
+        </svg>
+      `,
+      police: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#DBEAFE"/>
+          <circle cx="54" cy="54" r="24" fill="#FFFFFF" stroke="#0F172A" stroke-width="4"/>
+          <line x1="72" y1="72" x2="94" y2="94" stroke="#0F172A" stroke-width="8" stroke-linecap="round"/>
+          <polygon points="54,40 58,49 68,49 60,55 63,64 54,58 45,64 48,55 40,49 50,49" fill="#FACC15" stroke="#0F172A" stroke-width="2"/>
+        </svg>
+      `,
+      ambulance: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#FCE7F3"/>
+          <rect x="26" y="40" width="68" height="48" rx="10" fill="#FFFFFF" stroke="#0F172A" stroke-width="3.5"/>
+          <path d="M48 40 V32 C48 28 51 26 55 26 H65 C69 26 72 28 72 32 V40" fill="none" stroke="#0F172A" stroke-width="3.5"/>
+          <rect x="55" y="50" width="10" height="28" rx="2" fill="#EF4444"/>
+          <rect x="46" y="59" width="28" height="10" rx="2" fill="#EF4444"/>
+        </svg>
+      `,
+      racecar: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#F3E8FF"/>
+          <line x1="34" y1="28" x2="34" y2="94" stroke="#0F172A" stroke-width="4" stroke-linecap="round"/>
+          <path d="M36 30 H88 L80 46 L88 62 H36 Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+          <rect x="36" y="30" width="13" height="16" fill="#0F172A"/>
+          <rect x="62" y="30" width="13" height="16" fill="#0F172A"/>
+          <rect x="49" y="46" width="13" height="16" fill="#0F172A"/>
+          <rect x="75" y="46" width="10" height="16" fill="#0F172A"/>
+        </svg>
+      `,
+      excavator: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#FEF3C7"/>
+          <path d="M30 78 C30 50 45 38 60 38 C75 38 90 50 90 78 Z" fill="#FACC15" stroke="#0F172A" stroke-width="3.5"/>
+          <rect x="22" y="76" width="76" height="10" rx="5" fill="#F59E0B" stroke="#0F172A" stroke-width="3.5"/>
+          <rect x="54" y="34" width="12" height="32" rx="4" fill="#FDE047" stroke="#0F172A" stroke-width="2.5"/>
+        </svg>
+      `,
+      dumptruck: `
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="50" fill="#FFEDD5"/>
+          <rect x="30" y="54" width="26" height="26" rx="4" fill="#EF4444" stroke="#0F172A" stroke-width="3"/>
+          <rect x="64" y="54" width="26" height="26" rx="4" fill="#3B82F6" stroke="#0F172A" stroke-width="3"/>
+          <rect x="47" y="28" width="26" height="26" rx="4" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+        </svg>
+      `
+    };
+
+    /**
+     * Стандартные данные 6 машинок и заданий
+     */
+    const DEFAULT_VEHICLES = [
+      {
+        id: 'fire',
+        realName: 'Пожарная машина',
+        mysteryName: 'Силуэт №1',
+        taskTitle: 'Задание №1: Смелый спасатель',
+        taskDescription: 'Изобрази громкую сирену пожарной машины («У-и-у-и!»), а затем принеси из комнаты любой предмет красного цвета!',
+        headerGradient: 'from-red-500 to-orange-500'
+      },
+      {
+        id: 'police',
+        realName: 'Полицейская машина',
+        mysteryName: 'Силуэт №2',
+        taskTitle: 'Задание №2: Внимательный детектив',
+        taskDescription: 'Отгадай загадку: «У него четыре лапки, мягкий хвост и он любит молоко. Кто это?» А теперь найди в комнате 3 круглых предмета!',
+        headerGradient: 'from-blue-600 to-indigo-600'
+      },
+      {
+        id: 'ambulance',
+        realName: 'Скорая помощь',
+        mysteryName: 'Силуэт №3',
+        taskTitle: 'Задание №3: Помощь друзьям',
+        taskDescription: 'Покажи, как быстро ты умеешь бегать на месте (10 секунд!), а потом обними того, кто играет с тобой!',
+        headerGradient: 'from-rose-500 to-pink-500'
+      },
+      {
+        id: 'racecar',
+        realName: 'Гоночный болид',
+        mysteryName: 'Силуэт №4',
+        taskTitle: 'Задание №4: Супер-скорость',
+        taskDescription: 'Представь, что ты держишь руль! Прокатись по комнате змейкой вокруг стульев или подушек и финишируй с криком «Ура!»',
+        headerGradient: 'from-purple-600 to-violet-600'
+      },
+      {
+        id: 'excavator',
+        realName: 'Экскаватор',
+        mysteryName: 'Силуэт №5',
+        taskTitle: 'Задание №5: Большой ковш',
+        taskDescription: 'Сложи ладошки ковшом, «выкопай» 5 воображаемых сокровищ и попрыгай на одной ножке 5 раз!',
+        headerGradient: 'from-amber-500 to-yellow-500'
+      },
+      {
+        id: 'dumptruck',
+        realName: 'Самосвал',
+        mysteryName: 'Силуэт №6',
+        taskTitle: 'Задание №6: Большая стройка',
+        taskDescription: 'Построй самую высокую башню из 5 любых предметов (кубиков, книжек или подушек) и похлопай в ладоши!',
+        headerGradient: 'from-orange-500 to-amber-600'
+      }
+    ];
+
+    /**
+     * Состояние приложения и работа с localStorage
+     */
+    const STORAGE_KEY_UNLOCKED = 'kids_car_quest_unlocked_v1';
+    const STORAGE_KEY_CUSTOM_TASKS = 'kids_car_quest_tasks_v1';
+
+    let unlockedIds = [];
+    let vehiclesData = [];
+    let activeVehicleId = null;
+    let justUnlockedId = null;
+    // Черновик настроек в окне родителей до нажатия «Сохранить»
+    let parentDraftData = [];
+
+    /**
+     * Утилита сжатия и масштабирования изображений перед сохранением в localStorage
+     * Сохраняет прозрачность (WebP/PNG), ограничивая размер до 480x480px
+     */
+    function processUploadedImage(file, maxDimension = 480) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+          reject(new Error('Выберите файл изображения (PNG, JPG, WebP)'));
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Ошибка чтения файла'));
+        reader.onload = event => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Не удалось загрузить картинку'));
+          img.onload = () => {
+            let width = img.width;
+            let height = img.height;
+
+            if (width > maxDimension || height > maxDimension) {
+              if (width > height) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+              } else {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+
+            // Пробуем WebP с поддержкой альфа-канала (значительно легче PNG), при неудаче — PNG
+            let dataUrl = canvas.toDataURL('image/webp', 0.85);
+            if (!dataUrl.startsWith('data:image/webp')) {
+              dataUrl = canvas.toDataURL('image/png');
+            }
+            resolve(dataUrl);
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /**
+     * Вспомогательные функции рендера графики машинки (кастомное фото или стандартный SVG)
+     */
+    function getUnlockedArtworkHTML(vehicle, imgClass = 'w-full h-full object-contain drop-shadow-md') {
+      if (vehicle.customUnlockedImg) {
+        return `<img src="${vehicle.customUnlockedImg}" alt="${vehicle.realName}" class="${imgClass}">`;
+      }
+      return VehicleSVGs[vehicle.id];
+    }
+
+    function getLockedArtworkHTML(vehicle) {
+      // Если загружен отдельный файл силуэта — показываем его в оригинальном виде
+      if (vehicle.customSilhouetteImg) {
+        return `<img src="${vehicle.customSilhouetteImg}" alt="Силуэт" class="w-full h-full object-contain drop-shadow-md">`;
+      }
+      // Если загружена только открытая картинка — делаем из неё чёрный силуэт через CSS filter: brightness(0)
+      if (vehicle.customUnlockedImg) {
+        return `<img src="${vehicle.customUnlockedImg}" alt="Силуэт" class="w-full h-full object-contain">`;
+      }
+      // Иначе используем стандартный SVG
+      return VehicleSVGs[vehicle.id];
+    }
+
+    function loadState() {
+      try {
+        const savedUnlocked = localStorage.getItem(STORAGE_KEY_UNLOCKED);
+        unlockedIds = savedUnlocked ? JSON.parse(savedUnlocked) : [];
+        if (!Array.isArray(unlockedIds)) unlockedIds = [];
+      } catch (e) {
+        unlockedIds = [];
+      }
+
+      try {
+        const savedCustom = localStorage.getItem(STORAGE_KEY_CUSTOM_TASKS);
+        if (savedCustom) {
+          const parsed = JSON.parse(savedCustom);
+          vehiclesData = DEFAULT_VEHICLES.map(def => {
+            const custom = parsed.find(c => c.id === def.id);
+            return custom
+              ? {
+                  ...def,
+                  realName: custom.realName || def.realName,
+                  taskTitle: custom.taskTitle || def.taskTitle,
+                  taskDescription: custom.taskDescription || def.taskDescription,
+                  customUnlockedImg: custom.customUnlockedImg || null,
+                  customSilhouetteImg: custom.customSilhouetteImg || null,
+                  customTaskImg: custom.customTaskImg || null
+                }
+              : {
+                  ...def,
+                  customUnlockedImg: null,
+                  customSilhouetteImg: null,
+                  customTaskImg: null
+                };
+          });
+        } else {
+          vehiclesData = DEFAULT_VEHICLES.map(v => ({
+            ...v,
+            customUnlockedImg: null,
+            customSilhouetteImg: null,
+            customTaskImg: null
+          }));
+        }
+      } catch (e) {
+        vehiclesData = DEFAULT_VEHICLES.map(v => ({
+          ...v,
+          customUnlockedImg: null,
+          customSilhouetteImg: null,
+          customTaskImg: null
+        }));
+      }
+    }
+
+    function saveUnlockedState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_UNLOCKED, JSON.stringify(unlockedIds));
+      } catch (e) {
+        console.warn('Не удалось сохранить прогресс в localStorage', e);
+      }
+    }
+
+    function saveCustomTasks() {
+      try {
+        const toSave = vehiclesData.map(v => ({
+          id: v.id,
+          realName: v.realName,
+          taskTitle: v.taskTitle,
+          taskDescription: v.taskDescription,
+          customUnlockedImg: v.customUnlockedImg || null,
+          customSilhouetteImg: v.customSilhouetteImg || null,
+          customTaskImg: v.customTaskImg || null
+        }));
+        localStorage.setItem(STORAGE_KEY_CUSTOM_TASKS, JSON.stringify(toSave));
+        return true;
+      } catch (e) {
+        console.warn('Не удалось сохранить настройки в localStorage', e);
+        return false;
+      }
+    }
+
+    function saveUnlockedState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_UNLOCKED, JSON.stringify(unlockedIds));
+      } catch (e) {
+        console.warn('Не удалось сохранить прогресс в localStorage', e);
+      }
+    }
+
+    function saveCustomTasks() {
+      try {
+        const toSave = vehiclesData.map(v => ({
+          id: v.id,
+          taskTitle: v.taskTitle,
+          taskDescription: v.taskDescription
+        }));
+        localStorage.setItem(STORAGE_KEY_CUSTOM_TASKS, JSON.stringify(toSave));
+      } catch (e) {
+        console.warn('Не удалось сохранить настройки заданий', e);
+      }
+    }
+
+    /**
+     * Эффект праздничного конфетти на Canvas
+     */
+    const Confetti = (() => {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+      let animationId = null;
+
+      const colors = ['#EF4444', '#FACC15', '#3B82F6', '#10B981', '#A855F7', '#F97316', '#EC4899'];
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function launch(count = 90) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: canvas.width * (0.2 + Math.random() * 0.6),
+            y: canvas.height * 0.45,
+            vx: (Math.random() - 0.5) * 16,
+            vy: -Math.random() * 14 - 4,
+            size: Math.random() * 9 + 6,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rotation: Math.random() * 360,
+            rotationSpeed: (Math.random() - 0.5) * 12,
+            gravity: 0.35 + Math.random() * 0.15,
+            drag: 0.98
+          });
+        }
+        if (!animationId) loop();
+      }
+
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.vx *= p.drag;
+          p.vy += p.gravity;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rotation += p.rotationSpeed;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rotation * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          ctx.restore();
+        });
+
+        particles = particles.filter(p => p.y < canvas.height + 30);
+
+        if (particles.length > 0) {
+          animationId = requestAnimationFrame(loop);
+        } else {
+          animationId = null;
+        }
+      }
+
+      return { launch };
+    })();
+
+    /**
+     * Отрисовка главного экрана (прогресс и сетка 6 машинок)
+     */
+    function renderMainScreen() {
+      // 1. Обновление текста прогресса и звёздочек
+      const count = unlockedIds.length;
+      document.getElementById('progress-text').textContent = `Открыто машинок: ${count} из 6`;
+
+      const starsContainer = document.getElementById('stars-container');
+      starsContainer.innerHTML = '';
+      for (let i = 0; i < 6; i++) {
+        const isEarned = i < count;
+        const star = document.createElement('span');
+        star.className = `text-2xl sm:text-3xl transition-transform duration-300 ${isEarned ? 'scale-110 drop-shadow-sm' : 'opacity-30 grayscale'}`;
+        star.textContent = '⭐';
+        starsContainer.appendChild(star);
+      }
+
+      // 2. Отрисовка 6 карточек машинок
+      const grid = document.getElementById('vehicles-grid');
+      grid.innerHTML = '';
+
+      vehiclesData.forEach((vehicle, index) => {
+        const isUnlocked = unlockedIds.includes(vehicle.id);
+        const isJustRevealed = justUnlockedId === vehicle.id;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `btn-game relative group rounded-[2rem] p-5 sm:p-6 flex flex-col items-center justify-between border-4 transition-all duration-300 focus:outline-none ${
+          isUnlocked
+            ? 'bg-white border-emerald-400 shadow-[0_8px_0_#34d399]'
+            : 'bg-white/90 hover:bg-white border-slate-300 hover:border-amber-400 shadow-[0_8px_0_#cbd5e1]'
+        }`;
+
+        card.addEventListener('click', () => {
+          SoundFX.click();
+          openTaskModal(vehicle.id);
+        });
+
+        // Верхний бейдж статуса
+        const topBadge = isUnlocked
+          ? `<span class="self-end bg-emerald-100 text-emerald-700 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full flex items-center gap-1">
+               <span>✓ Открыто</span>
+             </span>`
+          : `<span class="self-end bg-amber-100 text-amber-800 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full badge-pulse">
+               ❓ Задание №${index + 1}
+             </span>`;
+
+        // Контейнер с иллюстрацией машинки (силуэт или цветная)
+        const hasDedicatedSilhouette = Boolean(vehicle.customSilhouetteImg);
+        const svgClass = isJustRevealed
+          ? 'animate-reveal'
+          : isUnlocked
+          ? 'vehicle-unlocked'
+          : hasDedicatedSilhouette
+          ? 'vehicle-custom-silhouette'
+          : 'vehicle-silhouette';
+
+        const artworkInner = isUnlocked
+          ? getUnlockedArtworkHTML(vehicle)
+          : getLockedArtworkHTML(vehicle);
+
+        const vehicleArtwork = `
+          <div class="relative w-full h-28 sm:h-36 my-2 flex items-center justify-center">
+            <div class="w-40 h-28 sm:w-52 sm:h-36 flex items-center justify-center ${svgClass}">
+              ${artworkInner}
+            </div>
+            ${
+              !isUnlocked && !hasDedicatedSilhouette
+                ? `<div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                     <span class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-amber-400/95 text-slate-900 font-black text-xl sm:text-2xl flex items-center justify-center shadow-lg border-2 border-white">
+                       ?
+                     </span>
+                   </div>`
+                : ''
+            }
+          </div>
+        `;
+
+        // Подпись снизу
+        const bottomLabel = isUnlocked
+          ? `<div class="w-full py-2 px-2 sm:px-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+               <span class="text-base sm:text-xl font-black text-slate-800 line-clamp-1">${vehicle.realName}</span>
+             </div>`
+          : `<div class="w-full py-2 px-2 sm:px-3 rounded-2xl bg-slate-100 group-hover:bg-amber-100 transition-colors text-center">
+               <span class="text-sm sm:text-lg font-extrabold text-slate-500 group-hover:text-amber-900">Нажми, чтобы открыть!</span>
+             </div>`;
+
+        card.innerHTML = `${topBadge}${vehicleArtwork}${bottomLabel}`;
+        grid.appendChild(card);
+      });
+
+      // Сбрасываем флаг единичной анимации после рендера
+      if (justUnlockedId) {
+        setTimeout(() => {
+          justUnlockedId = null;
+        }, 900);
+      }
+    }
+
+    /**
+     * Открытие экрана задания для выбранной машинки
+     */
+    function openTaskModal(vehicleId) {
+      activeVehicleId = vehicleId;
+      const index = vehiclesData.findIndex(v => v.id === vehicleId);
+      const vehicle = vehiclesData[index];
+      if (!vehicle) return;
+
+      const isAlreadyUnlocked = unlockedIds.includes(vehicle.id);
+
+      const header = document.getElementById('task-modal-header');
+      header.className = `bg-gradient-to-r ${vehicle.headerGradient} px-6 py-4 flex items-center justify-between text-white`;
+      // Иллюстрация на экране задания:
+      // 1) Если загружена специальная картинка-подсказка к заданию — показываем её
+      // 2) Если машинка уже открыта — показываем открытую машинку
+      // 3) Иначе показываем тематическую иконку задания
+      const illustrationEl = document.getElementById('task-illustration');
+      if (vehicle.customTaskImg) {
+        illustrationEl.innerHTML = `<img src="${vehicle.customTaskImg}" alt="Подсказка" class="w-full h-full object-contain rounded-2xl">`;
+      } else if (isAlreadyUnlocked) {
+        illustrationEl.innerHTML = `<div class="w-full h-full flex items-center justify-center">${getUnlockedArtworkHTML(vehicle)}</div>`;
+      } else {
+        illustrationEl.innerHTML = `<div class="w-28 h-28">${TaskIllustrations[vehicle.id]}</div>`;
+      }
+
+      document.getElementById('task-title').textContent = vehicle.taskTitle;
+      document.getElementById('task-description').textContent = vehicle.taskDescription;
+
+      const doneBtn = document.getElementById('task-done-btn');
+      if (isAlreadyUnlocked) {
+        doneBtn.innerHTML = `<span>Супер! Вернуться</span> <span>👍</span>`;
+      } else {
+        doneBtn.innerHTML = `<span>Готово!</span> <span>🎉</span>`;
+      }
+
+      const modal = document.getElementById('task-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTaskModal() {
+      const modal = document.getElementById('task-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeVehicleId = null;
+    }
+
+    /**
+     * Выполнение задания (кнопка «Готово!»)
+     */
+    function handleTaskComplete() {
+      if (!activeVehicleId) return;
+      const completedId = activeVehicleId;
+      const wasLocked = !unlockedIds.includes(completedId);
+
+      closeTaskModal();
+
+      if (wasLocked) {
+        unlockedIds.push(completedId);
+        justUnlockedId = completedId;
+        saveUnlockedState();
+        renderMainScreen();
+
+        // Праздничный звук и конфетти
+        SoundFX.unlock();
+        Confetti.launch(85);
+
+        // Если собраны все 6 машинок — запускаем финальный салют!
+        if (unlockedIds.length === vehiclesData.length) {
+          setTimeout(() => {
+            openVictoryModal();
+          }, 1100);
+        }
+      } else {
+        SoundFX.click();
+      }
+    }
+
+    /**
+     * Финальное окно победы
+     */
+    function openVictoryModal() {
+      SoundFX.victory();
+      Confetti.launch(160);
+
+      const parade = document.getElementById('victory-parade');
+      parade.innerHTML = vehiclesData
+        .map(
+          v => `
+          <div class="bg-white rounded-xl p-2 shadow-sm flex flex-col items-center">
+            <div class="w-20 h-12 flex items-center justify-center">${getUnlockedArtworkHTML(v, 'w-full h-full object-contain')}</div>
+            <span class="text-[11px] font-extrabold text-slate-700 mt-1 leading-tight">${v.realName}</span>
+          </div>
+        `
+        )
+        .join('');
+
+      const modal = document.getElementById('victory-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeVictoryModal() {
+      const modal = document.getElementById('victory-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Сброс прогресса
+     */
+    function resetProgress() {
+      unlockedIds = [];
+      justUnlockedId = null;
+      saveUnlockedState();
+      renderMainScreen();
+    }
+
+    /**
+     * Настройки заданий и пользовательских картинок для родителей
+     */
+    function showParentToast(message, isError = false) {
+      const toast = document.getElementById('parent-toast');
+      toast.textContent = message;
+      toast.className = `mx-6 mt-4 px-4 py-2.5 rounded-2xl text-sm font-extrabold ${
+        isError ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+      }`;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 4500);
+    }
+
+    function renderParentModalList() {
+      const list = document.getElementById('parent-tasks-list');
+      list.innerHTML = parentDraftData
+        .map((v, idx) => {
+          const unlockedPreview = v.customUnlockedImg
+            ? `<img src="${v.customUnlockedImg}" class="w-full h-full object-contain">`
+            : VehicleSVGs[v.id];
+
+          const silhouettePreview = v.customSilhouetteImg
+            ? `<img src="${v.customSilhouetteImg}" class="w-full h-full object-contain">`
+            : v.customUnlockedImg
+            ? `<img src="${v.customUnlockedImg}" class="w-full h-full object-contain brightness-0 opacity-85">`
+            : `<div class="w-full h-full brightness-0 opacity-85">${VehicleSVGs[v.id]}</div>`;
+
+          const taskPreview = v.customTaskImg
+            ? `<img src="${v.customTaskImg}" class="w-full h-full object-contain rounded-lg">`
+            : `<div class="w-12 h-12">${TaskIllustrations[v.id]}</div>`;
+
+          return `
+          <div class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div class="flex items-center gap-3">
+                <span class="w-8 h-8 rounded-full bg-amber-400 text-slate-900 font-black flex items-center justify-center text-sm">${idx + 1}</span>
+                <span class="font-black text-slate-800 text-base sm:text-lg">${v.realName}</span>
+              </div>
+              <span class="text-xs font-bold text-slate-400">Карточка №${idx + 1}</span>
+            </div>
+
+            <!-- Текстовые поля -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-extrabold text-slate-500 uppercase mb-1">Название открытой машинки</label>
+                <input type="text" data-id="${v.id}" data-field="realName" value="${v.realName.replace(/"/g, '&quot;')}"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 text-sm focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs font-extrabold text-slate-500 uppercase mb-1">Заголовок задания</label>
+                <input type="text" data-id="${v.id}" data-field="taskTitle" value="${v.taskTitle.replace(/"/g, '&quot;')}"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 text-sm focus:outline-none focus:border-sky-500">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-extrabold text-slate-500 uppercase mb-1">Текст задания или подсказка</label>
+              <textarea rows="2" data-id="${v.id}" data-field="taskDescription"
+                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-700 text-sm focus:outline-none focus:border-sky-500">${v.taskDescription}</textarea>
+            </div>
+
+            <!-- Блок загрузки 3 картинок -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <!-- 1. Открытая машинка -->
+              <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-col items-center text-center">
+                <span class="text-xs font-extrabold text-emerald-700 mb-2">1. Открытая машинка</span>
+                <div class="w-28 h-20 bg-emerald-50/60 rounded-lg border border-emerald-100 flex items-center justify-center p-1.5 mb-2.5">
+                  ${unlockedPreview}
+                </div>
+                <div class="flex flex-wrap justify-center gap-1.5 w-full mt-auto">
+                  <label class="cursor-pointer py-1.5 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs transition">
+                    Загрузить
+                    <input type="file" accept="image/*" class="hidden" data-upload-id="${v.id}" data-upload-type="customUnlockedImg">
+                  </label>
+                  ${
+                    v.customUnlockedImg
+                      ? `<button type="button" data-clear-id="${v.id}" data-clear-type="customUnlockedImg" class="py-1.5 px-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">Сброс</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+
+              <!-- 2. Силуэт машинки -->
+              <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-col items-center text-center">
+                <span class="text-xs font-extrabold text-slate-700 mb-1">2. Силуэт (тень)</span>
+                <span class="text-[10px] font-bold text-slate-400 leading-tight mb-1.5">
+                  ${v.customSilhouetteImg ? 'Своя картинка силуэта' : 'Авто-тень из открытой'}
+                </span>
+                <div class="w-28 h-20 bg-slate-100 rounded-lg border border-slate-200 flex items-center justify-center p-1.5 mb-2.5">
+                  ${silhouettePreview}
+                </div>
+                <div class="flex flex-wrap justify-center gap-1.5 w-full mt-auto">
+                  <label class="cursor-pointer py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs transition">
+                    Загрузить
+                    <input type="file" accept="image/*" class="hidden" data-upload-id="${v.id}" data-upload-type="customSilhouetteImg">
+                  </label>
+                  ${
+                    v.customSilhouetteImg
+                      ? `<button type="button" data-clear-id="${v.id}" data-clear-type="customSilhouetteImg" class="py-1.5 px-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">Авто</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+
+              <!-- 3. Картинка для задания -->
+              <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-col items-center text-center">
+                <span class="text-xs font-extrabold text-amber-700 mb-1">3. Фото для задания</span>
+                <span class="text-[10px] font-bold text-slate-400 leading-tight mb-1.5">Необязательно (подсказка)</span>
+                <div class="w-28 h-20 bg-amber-50/60 rounded-lg border border-amber-100 flex items-center justify-center p-1.5 mb-2.5">
+                  ${taskPreview}
+                </div>
+                <div class="flex flex-wrap justify-center gap-1.5 w-full mt-auto">
+                  <label class="cursor-pointer py-1.5 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold text-xs transition">
+                    Загрузить
+                    <input type="file" accept="image/*" class="hidden" data-upload-id="${v.id}" data-upload-type="customTaskImg">
+                  </label>
+                  ${
+                    v.customTaskImg
+                      ? `<button type="button" data-clear-id="${v.id}" data-clear-type="customTaskImg" class="py-1.5 px-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">Сброс</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+
+      // Привязываем обработчики текстовых полей в черновике
+      list.querySelectorAll('[data-id][data-field]').forEach(el => {
+        el.addEventListener('input', e => {
+          const id = e.target.getAttribute('data-id');
+          const field = e.target.getAttribute('data-field');
+          const item = parentDraftData.find(v => v.id === id);
+          if (item) item[field] = e.target.value;
+        });
+      });
+
+      // Привязываем загрузку файлов
+      list.querySelectorAll('input[type="file"][data-upload-id]').forEach(input => {
+        input.addEventListener('change', async e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const id = e.target.getAttribute('data-upload-id');
+          const type = e.target.getAttribute('data-upload-type');
+          try {
+            const compressedDataUrl = await processUploadedImage(file, 480);
+            const item = parentDraftData.find(v => v.id === id);
+            if (item) {
+              item[type] = compressedDataUrl;
+              renderParentModalList();
+            }
+          } catch (err) {
+            showParentToast(err.message || 'Не удалось обработать изображение', true);
+          }
+        });
+      });
+
+      // Привязываем кнопки сброса отдельных картинок
+      list.querySelectorAll('button[data-clear-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-clear-id');
+          const type = btn.getAttribute('data-clear-type');
+          const item = parentDraftData.find(v => v.id === id);
+          if (item) {
+            item[type] = null;
+            renderParentModalList();
+          }
+        });
+      });
+    }
+
+    function openParentModal() {
+      // Копируем текущие данные в черновик
+      parentDraftData = vehiclesData.map(v => ({ ...v }));
+      document.getElementById('parent-toast').classList.add('hidden');
+      renderParentModalList();
+
+      const modal = document.getElementById('parent-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeParentModal() {
+      const modal = document.getElementById('parent-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Инициализация событий после загрузки страницы
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderMainScreen();
+
+      // Кнопки модального окна задания
+      document.getElementById('close-task-x').addEventListener('click', closeTaskModal);
+      document.getElementById('task-back-btn').addEventListener('click', closeTaskModal);
+      document.getElementById('task-done-btn').addEventListener('click', handleTaskComplete);
+
+      // Закрытие окна задания по клику на тёмный фон
+      document.getElementById('task-modal').addEventListener('click', e => {
+        if (e.target.id === 'task-modal') closeTaskModal();
+      });
+
+      // Кнопки окна победы
+      document.getElementById('victory-close-btn').addEventListener('click', closeVictoryModal);
+      document.getElementById('victory-restart-btn').addEventListener('click', () => {
+        closeVictoryModal();
+        resetProgress();
+      });
+
+      // Сброс прогресса с подтверждением
+      const confirmResetModal = document.getElementById('confirm-reset-modal');
+      document.getElementById('reset-progress-btn').addEventListener('click', () => {
+        confirmResetModal.classList.remove('hidden');
+        confirmResetModal.classList.add('flex');
+      });
+      document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+        confirmResetModal.classList.add('hidden');
+        confirmResetModal.classList.remove('flex');
+      });
+      document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+        confirmResetModal.classList.add('hidden');
+        confirmResetModal.classList.remove('flex');
+        resetProgress();
+      });
+
+      // Настройки для родителей
+      document.getElementById('open-parent-modal-btn').addEventListener('click', openParentModal);
+      document.getElementById('close-parent-x').addEventListener('click', closeParentModal);
+      document.getElementById('cancel-parent-btn').addEventListener('click', closeParentModal);
+
+      document.getElementById('save-parent-btn').addEventListener('click', () => {
+        // Применяем изменения из черновика
+        const updated = parentDraftData.map(draft => ({
+          ...draft,
+          realName: draft.realName.trim() || 'Машинка',
+          taskTitle: draft.taskTitle.trim() || 'Задание',
+          taskDescription: draft.taskDescription.trim() || 'Выполни задание и нажми «Готово!»'
+        }));
+
+        const previousBackup = vehiclesData;
+        vehiclesData = updated;
+
+        const savedOk = saveCustomTasks();
+        if (!savedOk) {
+          vehiclesData = previousBackup;
+          showParentToast('Слишком большой объём картинок для памяти браузера. Попробуйте загрузить файлы поменьше.', true);
+          return;
+        }
+
+        renderMainScreen();
+        closeParentModal();
+      });
+
+      document.getElementById('restore-defaults-btn').addEventListener('click', () => {
+        parentDraftData = DEFAULT_VEHICLES.map(v => ({
+          ...v,
+          customUnlockedImg: null,
+          customSilhouetteImg: null,
+          customTaskImg: null
+        }));
+        renderParentModalList();
+        showParentToast('Стандартные картинки и задания восстановлены. Нажмите «Сохранить изменения».', false);
+      });
+
+      document.getElementById('parent-reset-progress-btn').addEventListener('click', () => {
+        resetProgress();
+        showParentToast('Прогресс игры сброшен — все машинки снова закрыты!', false);
+      });
+    });
+  </script>
+</body>
+</html>
